@@ -1,8 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/auth';
-import { writeFile, mkdir } from 'fs/promises';
-import path from 'path';
 
 export async function POST(request: Request) {
   try {
@@ -31,15 +29,18 @@ export async function POST(request: Request) {
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
 
-    const ext = file.type.split('/')[1] || 'png';
-    const filename = `user-${user.id}-${Date.now()}.${ext}`;
-    const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'profile');
+    // Avatar stocke en base (table StoredFile) : le disque de Vercel n'est pas persistant.
+    const ext = file.type === 'image/jpeg' ? 'jpg' : file.type.split('/')[1] || 'png';
+    const stored = await prisma.storedFile.create({
+      data: { kind: 'AVATAR', mimeType: file.type, data: buffer, size: buffer.byteLength, ownerId: user.id },
+      select: { id: true },
+    });
+    // Supprime l'ancien avatar stocke en base, s'il y en avait un.
+    const previous = await prisma.user.findUnique({ where: { id: user.id }, select: { avatarUrl: true } });
+    const previousId = previous?.avatarUrl?.match(/^\/api\/uploads\/images\/([0-9a-f-]{36})\./i)?.[1];
+    if (previousId) await prisma.storedFile.deleteMany({ where: { id: previousId, kind: 'AVATAR', ownerId: user.id } });
 
-    await mkdir(uploadDir, { recursive: true });
-    const filePath = path.join(uploadDir, filename);
-    await writeFile(filePath, buffer);
-
-    const avatarUrl = `/uploads/profile/${filename}`;
+    const avatarUrl = `/api/uploads/images/${stored.id}.${ext}`;
 
     await prisma.user.update({
       where: { id: user.id },

@@ -3,12 +3,15 @@
 import React, { useEffect, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { DynamicText, useT } from '@/lib/dynamic-text';
+import CvInsights from '@/components/CvInsights';
+import type { CvInsights as CvInsightsData } from '@/lib/cv-local';
 
 interface RecommendedCourse {
   title: string;
   reason: string;
   difficulty: 'Débutant' | 'Intermédiaire' | 'Avancé' | string;
   focusArea: string;
+  url?: string;
 }
 
 interface AnalysisResult {
@@ -35,6 +38,8 @@ export default function CourseRecommender() {
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AnalysisResult | null>(null);
+  const [source, setSource] = useState<'ai' | 'local' | null>(null);
+  const [insights, setInsights] = useState<CvInsightsData | null>(null);
   const [hasCurrentCv, setHasCurrentCv] = useState(false);
 
   useEffect(() => {
@@ -79,6 +84,8 @@ export default function CourseRecommender() {
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || 'Erreur lors de l\'analyse du CV');
       setResult(data.data);
+      setSource(data.source === 'local' ? 'local' : 'ai');
+      setInsights(data.insights ?? null);
     } catch (err: unknown) {
       setError((err as Error).message || 'Une erreur inattendue est survenue.');
     } finally {
@@ -133,13 +140,16 @@ export default function CourseRecommender() {
                 </li>
               ))}
             </ol>
-            <p className="mt-6 text-xs leading-relaxed text-slate-300">{t('Votre CV est analysé par Gemini uniquement à votre demande. Les recommandations sont indicatives : parlez-en avec vos enseignants.')}</p>
+            <p className="mt-6 text-xs leading-relaxed text-slate-300">{t('Votre CV est analysé uniquement à votre demande, par l’IA (Groq ou Gemini) si elle est configurée, sinon par une analyse locale. Les recommandations sont indicatives : parlez-en avec vos enseignants.')}</p>
           </div>
         </div>
       </div>
 
       {result && (
         <div className="space-y-5 animate-fade-up">
+          {insights && <CvInsights insights={insights} source={source} />}
+          {(source === 'ai' || !insights) && (<>
+          {insights && <h3 className="flex items-center gap-2 pt-2 text-lg font-semibold text-slate-900"><Icon name="sparkles" className="h-5 w-5 text-brand-600" />{t('Avis du conseiller IA')}</h3>}
           <div className="grid gap-5 md:grid-cols-2">
             <section className="eg-card p-6">
               <h3 className="eg-h2 flex items-center gap-2"><span className="grid h-7 w-7 place-items-center rounded-lg bg-emerald-50 text-emerald-600"><Icon name="trending" className="h-4 w-4" /></span>{t('Points forts')}</h3>
@@ -176,11 +186,15 @@ export default function CourseRecommender() {
                     <span className={`eg-badge ${difficultyBadge(course.difficulty)}`}><DynamicText text={course.difficulty} /></span>
                   </div>
                   <p className="mt-2 text-sm text-slate-600"><DynamicText text={course.reason} /></p>
-                  <p className="mt-auto pt-4"><span className="eg-badge eg-badge-slate">{t('Axe :')} <DynamicText text={course.focusArea} /></span></p>
+                  <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-4">
+                    <span className="eg-badge eg-badge-slate">{t('Axe :')} <DynamicText text={course.focusArea} /></span>
+                    {course.url && <a href={course.url} target="_blank" rel="noopener noreferrer" className="eg-btn eg-btn-ghost eg-btn-sm">{t('Voir les cours')}<Icon name="external" className="h-3.5 w-3.5" /></a>}
+                  </div>
                 </article>
               ))}
             </div>
           </section>
+          </>)}
         </div>
       )}
     </div>

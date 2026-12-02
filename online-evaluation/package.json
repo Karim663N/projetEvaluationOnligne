@@ -7,7 +7,9 @@
     "build": "next build --turbopack",
     "start": "next start",
     "lint": "eslint",
-    "db:seed": "node --require tsx/cjs prisma/seed.ts"
+    "db:seed": "node --require tsx/cjs prisma/seed.ts",
+    "postinstall": "prisma generate",
+    "db:push": "prisma db push"
   },
   "dependencies": {
     "@google/genai": "^2.32.0",

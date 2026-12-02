@@ -1,5 +1,6 @@
-import LoginForm from '@/components/shell/LoginForm';
+import { redirect } from 'next/navigation';
 
+// Espace administrateur retire : seuls les espaces enseignant et etudiant sont proposes.
 export default function AdminLogin() {
-  return <LoginForm expectedRole="ADMIN" badge="Administration" title="Connexion administrateur" subtitle="Gérez les utilisateurs, les classes et les paramètres de la plateforme." />;
+  redirect('/login');
 }

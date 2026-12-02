@@ -191,7 +191,7 @@ export default function TeacherHome() {
         <div className="relative flex flex-wrap items-center justify-between gap-6">
           <div className="max-w-xl">
             <p className="text-sm font-medium capitalize text-slate-300">{new Date().toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight md:text-3xl">{t('Bonjour')}{me ? `, ${me.split(' ')[0]}` : ''} 👋</h1>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight md:text-3xl">{t('Bonjour')}{me ? `, ${me.split(' ').find((w) => !/^(pr|dr|prof|mr|mme|m)\.?$/i.test(w)) ?? me}` : ''} 👋</h1>
             <p className="mt-2 text-slate-300">
               {overview && (overview.totals.pendingAlerts || overview.totals.toGrade)
                 ? <>{t('Vous avez')} <strong className="text-white">{overview.totals.pendingAlerts} {t(overview.totals.pendingAlerts > 1 ? 'alertes' : 'alerte')}</strong> {t('à examiner et')} <strong className="text-white">{overview.totals.toGrade} {t(overview.totals.toGrade > 1 ? 'copies' : 'copie')}</strong> {t('à corriger.')}</>
