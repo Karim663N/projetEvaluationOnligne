@@ -29,7 +29,7 @@ export async function GET(request: Request) {
 
   const record = await prisma.user.findUnique({ where: { id: ownerId }, select: { cvUrl: true, cvFile: true } });
   if (!record?.cvUrl && !record?.cvFile) return NextResponse.json({ cvUrl: null }, { status: 200 });
-  if (new URL(request.url).searchParams.get('meta') === '1') return NextResponse.json({ cvUrl: CV_STORED_FLAG }, { status: 200 });
+  if (new URL(request.url).searchParams.get('meta') === '1') return NextResponse.json({ cvUrl: record.cvUrl || CV_STORED_FLAG }, { status: 200 });
 
   // If cvUrl is a Supabase public URL, redirect or fetch
   if (record.cvUrl && record.cvUrl.startsWith('http')) {
@@ -77,13 +77,14 @@ export async function POST(request: Request) {
 
   const previous = await prisma.user.findUnique({ where: { id: user.id }, select: { cvUrl: true } });
 
-  // Upload to Supabase Storage as primary online storage
+  // Upload to Supabase Storage and force public URL storage
   let cvUrl = CV_STORED_FLAG;
   try {
-    const filename = `${user.id}-${randomUUID()}.pdf`;
+    const filename = `${user.id}-${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
     cvUrl = await uploadToSupabase('cvs', filename, bytes, 'application/pdf');
   } catch (err) {
-    console.warn('Supabase CV upload failed, falling back to database/local:', err);
+    console.error('Supabase CV upload failed:', err);
+    return NextResponse.json({ success: false, error: 'Échec du téléversement vers Supabase Storage. Vérifiez vos clés et vos buckets.' }, { status: 500 });
   }
 
   await prisma.user.update({
@@ -100,9 +101,9 @@ export async function POST(request: Request) {
     // not critical
   }
 
-  if (previous?.cvUrl && previous.cvUrl.startsWith('http')) {
+  if (previous?.cvUrl && previous.cvUrl.startsWith('http') && previous.cvUrl !== cvUrl) {
     await deleteFromSupabase(previous.cvUrl);
   }
 
-  return NextResponse.json({ success: true, cvUrl: CV_STORED_FLAG, warning });
+  return NextResponse.json({ success: true, cvUrl, warning });
 }
