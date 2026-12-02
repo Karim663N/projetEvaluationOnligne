@@ -1,11 +1,10 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
 
+// Images des questions stockees en base (table StoredFile) : le disque de Vercel n'est pas persistant.
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const formats = [
   { mime: "image/jpeg", ext: ".jpg", matches: (b: Buffer) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
@@ -29,11 +28,11 @@ export async function POST(request: Request) {
     const format = formats.find((candidate) => candidate.mime === file.type && candidate.matches(buffer));
     if (!format) return NextResponse.json({ error: "Use a valid JPEG, PNG, WebP, or GIF image" }, { status: 415 });
 
-    const filename = `${randomUUID()}${format.ext}`;
-    const uploadDirectory = path.join(process.cwd(), "public", "uploads");
-    await mkdir(uploadDirectory, { recursive: true });
-    await writeFile(path.join(uploadDirectory, filename), buffer, { flag: "wx" });
-    return NextResponse.json({ url: `/api/uploads/images/${filename}` }, { status: 201 });
+    const stored = await prisma.storedFile.create({
+      data: { kind: "QUESTION_IMAGE", mimeType: format.mime, data: buffer, size: buffer.byteLength, ownerId: user.id },
+      select: { id: true },
+    });
+    return NextResponse.json({ url: `/api/uploads/images/${stored.id}${format.ext}` }, { status: 201 });
   } catch {
     return NextResponse.json({ error: "Image upload failed" }, { status: 500 });
   }

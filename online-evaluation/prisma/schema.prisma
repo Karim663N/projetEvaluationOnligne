@@ -1,17 +1,18 @@
 datasource db {
-  provider = "mongodb"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL") // connexion poolee (Neon)
+  directUrl = env("DATABASE_URL_UNPOOLED") // connexion directe : prisma db push
 }
 
 generator client {
   provider = "prisma-client-js"
 }
 
-// MongoDB (Atlas) : pas de relations Prisma. Les liens entre collections
-// se font par les champs *_id et des requetes manuelles cote API.
+// PostgreSQL (Neon) : pas de relations Prisma declarees. Les liens entre tables
+// se font par les champs *Id et des requetes manuelles cote API (heritage MongoDB).
 
 model User {
-  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  id            String    @id @default(cuid())
   name          String
   email         String    @unique
   password      String
@@ -20,7 +21,7 @@ model User {
   avatarUrl     String?
   cvUrl         String?
   cvData        String?
-  cvFile        Bytes?    // PDF du CV stocke en base (fonctionne en ligne)
+  cvFile        Bytes? // PDF du CV stocke en base (fonctionne sur Vercel)
   resetToken    String?
   resetTokenExp DateTime?
   createdAt     DateTime  @default(now())
@@ -28,7 +29,7 @@ model User {
 }
 
 model Admin {
-  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  id        String   @id @default(cuid())
   name      String
   email     String   @unique
   password  String
@@ -37,19 +38,19 @@ model Admin {
 }
 
 model SchoolClass {
-  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  id          String   @id @default(cuid())
   name        String
   description String?
   joinCode    String   @unique @default(cuid())
-  teacherId   String?  @db.ObjectId
+  teacherId   String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 }
 
 model ClassEnrollment {
-  id        String   @id @default(auto()) @map("_id") @db.ObjectId
-  classId   String   @db.ObjectId
-  userId    String   @db.ObjectId
+  id        String   @id @default(cuid())
+  classId   String
+  userId    String
   createdAt DateTime @default(now())
   status    String   @default("APPROVED") // PENDING, APPROVED, REJECTED
 
@@ -57,21 +58,21 @@ model ClassEnrollment {
 }
 
 model Exam {
-  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  id           String   @id @default(cuid())
   title        String
   description  String?
   duration     Int // in minutes
-  passingScore Float   @default(0)
-  classId      String? @db.ObjectId
-  published    Boolean @default(false)
-  createdById  String  @db.ObjectId
+  passingScore Float    @default(0)
+  classId      String?
+  published    Boolean  @default(false)
+  createdById  String
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 }
 
 model Question {
-  id           String   @id @default(auto()) @map("_id") @db.ObjectId
-  examId       String   @db.ObjectId
+  id           String   @id @default(cuid())
+  examId       String
   text         String
   imageUrl     String?
   points       Int      @default(1)
@@ -80,17 +81,17 @@ model Question {
 }
 
 model Option {
-  id         String  @id @default(auto()) @map("_id") @db.ObjectId
-  questionId String  @db.ObjectId
+  id         String  @id @default(cuid())
+  questionId String
   text       String
   imageUrl   String?
   isCorrect  Boolean @default(false)
 }
 
 model Submission {
-  id          String    @id @default(auto()) @map("_id") @db.ObjectId
-  examId      String    @db.ObjectId
-  userId      String    @db.ObjectId
+  id          String    @id @default(cuid())
+  examId      String
+  userId      String
   score       Float     @default(0)
   totalScore  Float     @default(0)
   status      String    @default("SUBMITTED") // IN_PROGRESS, SUBMITTED, GRADED
@@ -103,55 +104,55 @@ model Submission {
 // Rapport de surveillance ExamGuard AI (module ML) : un par copie.
 // Seuls des indicateurs sont stockes (temps, compteurs, scores), jamais d'image ni de video.
 model ProctoringReport {
-  id              String   @id @default(auto()) @map("_id") @db.ObjectId
-  submissionId    String   @unique @db.ObjectId
-  mlStatus        String   @default("OK") // OK, ML_UNAVAILABLE, ERROR
-  consentWebcam   Boolean  @default(false)
-  browserScore    Float?   // probabilite branche B ramenee a la prevalence de deploiement
-  webcamScore     Float?   // moyenne des images, branche A
-  fusedScore      Float?
-  threshold       Float?
-  alert           Boolean  @default(false)
-  fusionMode      String?  // "webcam + navigateur" | "navigateur seul"
-  webcamFrames    Int      @default(0)
-  browserEvents   String   @default("{}") // JSON : changements d'onglet, copier-coller... (regles affichees, pas de ML)
-  details         String   @default("{}") // JSON : reponse complete du service ML (explications, chronologie)
-  status          String   @default("PENDING") // PENDING, CONFIRMED, REJECTED, REVIEW
-  decisionNote    String?
-  decidedById     String?  @db.ObjectId
-  decidedAt       DateTime?
-  createdAt       DateTime @default(now())
+  id            String    @id @default(cuid())
+  submissionId  String    @unique
+  mlStatus      String    @default("OK") // OK, ML_UNAVAILABLE, ERROR
+  consentWebcam Boolean   @default(false)
+  browserScore  Float? // probabilite branche B ramenee a la prevalence de deploiement
+  webcamScore   Float? // moyenne des images, branche A
+  fusedScore    Float?
+  threshold     Float?
+  alert         Boolean   @default(false)
+  fusionMode    String? // "webcam + navigateur" | "navigateur seul"
+  webcamFrames  Int       @default(0)
+  browserEvents String    @default("{}") // JSON : changements d'onglet, copier-coller... (regles affichees, pas de ML)
+  details       String    @default("{}") // JSON : reponse complete du service ML (explications, chronologie)
+  status        String    @default("PENDING") // PENDING, CONFIRMED, REJECTED, REVIEW
+  decisionNote  String?
+  decidedById   String?
+  decidedAt     DateTime?
+  createdAt     DateTime  @default(now())
 }
 
 model Answer {
-  id               String   @id @default(auto()) @map("_id") @db.ObjectId
-  submissionId     String   @db.ObjectId
-  questionId       String   @db.ObjectId
-  selectedOptionId String?  @db.ObjectId
+  id               String  @id @default(cuid())
+  submissionId     String
+  questionId       String
+  selectedOptionId String?
   textResponse     String?
-  score            Float    @default(0)
+  score            Float   @default(0)
   feedback         String?
 }
 
 model Badge {
-  id          String  @id @default(auto()) @map("_id") @db.ObjectId
+  id          String  @id @default(cuid())
   name        String  @unique
   description String?
   imageUrl    String?
 }
 
 model UserBadge {
-  id        String   @id @default(auto()) @map("_id") @db.ObjectId
-  userId    String   @db.ObjectId
-  badgeId   String   @db.ObjectId
+  id        String   @id @default(cuid())
+  userId    String
+  badgeId   String
   awardedAt DateTime @default(now())
 
   @@unique([userId, badgeId])
 }
 
 model Certificate {
-  id               String   @id @default(auto()) @map("_id") @db.ObjectId
-  userId           String   @db.ObjectId
+  id               String   @id @default(cuid())
+  userId           String
   examTitle        String
   description      String?
   issuerName       String?
@@ -161,7 +162,7 @@ model Certificate {
 }
 
 model CertificateTemplate {
-  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  id          String   @id @default(cuid())
   title       String   @unique
   description String?
   issuerName  String?
@@ -170,17 +171,28 @@ model CertificateTemplate {
 }
 
 model SystemSetting {
-  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  id        String   @id @default(cuid())
   key       String   @unique
   value     String
   updatedAt DateTime @updatedAt
 }
 
 model AuditLog {
-  id        String   @id @default(auto()) @map("_id") @db.ObjectId
-  actorId   String?  @db.ObjectId
+  id        String   @id @default(cuid())
+  actorId   String?
   action    String
   target    String?
   details   String?
+  createdAt DateTime @default(now())
+}
+
+// Fichiers envoyes (images des questions, avatars) stockes en base : le disque de Vercel n'est pas persistant.
+model StoredFile {
+  id        String   @id @default(uuid())
+  kind      String // QUESTION_IMAGE, AVATAR
+  mimeType  String
+  data      Bytes
+  size      Int
+  ownerId   String?
   createdAt DateTime @default(now())
 }

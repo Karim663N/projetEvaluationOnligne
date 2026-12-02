@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/auth';
-import { uploadToSupabase, deleteFromSupabase } from '@/lib/supabase-uploads';
+import { uploadToSupabase, deleteFromSupabase, isSupabaseConfigured } from '@/lib/supabase-uploads';
 
 export async function POST(request: Request) {
   try {
@@ -28,20 +28,29 @@ export async function POST(request: Request) {
     }
 
     const arrayBuffer = await file.arrayBuffer();
-    const ext = file.type.split('/')[1] || 'png';
-    const filename = `user-${user.id}-${Date.now()}.${ext}`;
+    const ext = file.type === 'image/jpeg' ? 'jpg' : file.type.split('/')[1] || 'png';
+    const previous = await prisma.user.findUnique({ where: { id: user.id }, select: { avatarUrl: true } });
 
-    // Upload to Supabase Storage
-    const avatarUrl = await uploadToSupabase('profile', filename, arrayBuffer, file.type);
+    let avatarUrl: string;
+    if (isSupabaseConfigured()) {
+      // Supabase Storage (si configure)
+      avatarUrl = await uploadToSupabase('profile', `user-${user.id}-${Date.now()}.${ext}`, arrayBuffer, file.type);
+    } else {
+      // Sinon, stockage en base (table StoredFile) : le disque de Vercel n'est pas persistant.
+      const buffer = Buffer.from(arrayBuffer);
+      const stored = await prisma.storedFile.create({
+        data: { kind: 'AVATAR', mimeType: file.type, data: buffer, size: buffer.byteLength, ownerId: user.id },
+        select: { id: true },
+      });
+      avatarUrl = `/api/uploads/images/${stored.id}.${ext}`;
+    }
 
-    // Get old avatar to cleanup if stored on Supabase
-    const currentUserData = await prisma.user.findUnique({
-      where: { id: user.id },
-      select: { avatarUrl: true },
-    });
-
-    if (currentUserData?.avatarUrl && currentUserData.avatarUrl.includes('supabase')) {
-      await deleteFromSupabase(currentUserData.avatarUrl);
+    // Supprime l'ancien avatar, ou qu'il soit stocke.
+    const oldUrl = previous?.avatarUrl;
+    if (oldUrl && oldUrl !== avatarUrl) {
+      const storedId = oldUrl.match(/^\/api\/uploads\/images\/([0-9a-f-]{36})\./i)?.[1];
+      if (storedId) await prisma.storedFile.deleteMany({ where: { id: storedId, kind: 'AVATAR', ownerId: user.id } });
+      else if (oldUrl.includes('supabase') && isSupabaseConfigured()) await deleteFromSupabase(oldUrl);
     }
 
     await prisma.user.update({

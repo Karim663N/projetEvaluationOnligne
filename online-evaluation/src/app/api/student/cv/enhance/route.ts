@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
-import { generateRecommendation } from '@/lib/ai';
+import { generateRecommendation, isAiConfigured } from '@/lib/ai';
+import { analyzeCvLocally, buildCvInsights, localAnalysisMarkdown } from '@/lib/cv-local';
 import path from 'path';
 import fs from 'fs/promises';
 import { extractPdfText } from '@/lib/pdf';
@@ -69,13 +70,21 @@ Sois extremely concis partout : 1-2 phrases par puce/paragraphe, pas de longs d�
 CV de l'étudiant:
 ${resumeText}`;
 
-    const recommendationText = await generateRecommendation(contents);
-
-    if (!recommendationText.trim()) {
-      return NextResponse.json({ success: false, error: 'Aucune recommandation n\'a pu être générée. Veuillez réessayer.' }, { status: 500 });
+    // IA (Groq puis Gemini) si une cle est configuree ; sinon, ou si le fournisseur refuse
+    // l'appel (cle invalide, quota, panne), analyse locale par mots-cles.
+    // Le moteur local fournit toujours le diagnostic (score, metiers, checklist, parcours).
+    const insights = buildCvInsights(resumeText);
+    if (isAiConfigured()) {
+      try {
+        const recommendationText = await generateRecommendation(contents);
+        if (recommendationText.trim()) {
+          return NextResponse.json({ success: true, text: recommendationText, insights, source: 'ai' });
+        }
+      } catch (aiErr) {
+        console.warn('Service IA indisponible, analyse locale du CV :', (aiErr as Error).message);
+      }
     }
-
-    return NextResponse.json({ success: true, text: recommendationText });
+    return NextResponse.json({ success: true, text: localAnalysisMarkdown(analyzeCvLocally(resumeText, insights)), insights, source: 'local' });
 
   } catch (err: unknown) {
     const errorObj = err as Error & { status?: number };

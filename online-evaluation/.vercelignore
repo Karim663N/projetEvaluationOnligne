@@ -1,0 +1,10 @@
+.env
+.env.*
+.next
+node_modules
+uploads
+public/uploads
+*.db
+*.db-journal
+/online-evaluation
+/ml

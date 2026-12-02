@@ -32,6 +32,11 @@ Règles de structure : utilise des listes à puces sous chaque section, une sép
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Vrai si au moins un fournisseur IA (Groq ou Gemini) a une cle configuree. */
+export function isAiConfigured(): boolean {
+  return Boolean(process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY);
+}
+
 function isFatalProviderError(err: unknown): boolean {
   const status = (err as { status?: number })?.status;
   return status === 401 || status === 403;
@@ -185,6 +190,9 @@ export async function generateRecommendationJson(prompt: string) {
   }
 
   // Gemini fallback with native response schema
+  if (!process.env.GEMINI_API_KEY) {
+    throw new Error('GEMINI_API_KEY is not configured');
+  }
   let lastError: unknown = null;
   for (const model of GEMINI_MODELS) {
     for (let attempt = 1; attempt <= 2; attempt++) {

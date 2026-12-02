@@ -1,7 +1,10 @@
-import { supabase, supabaseAdmin, SUPABASE_BUCKET } from './supabase';
+import { getSupabase, getSupabaseAdmin, SUPABASE_BUCKET } from './supabase';
+
+export { isSupabaseConfigured } from './supabase';
 
 /**
  * Uploads a file (Buffer or File) to Supabase Storage and returns the public URL.
+ * Call only when isSupabaseConfigured() is true.
  * @param folder Subfolder name (e.g. 'profile', 'cvs', 'exams')
  * @param filename Unique file name
  * @param fileBuffer Buffer or File data
@@ -15,7 +18,7 @@ export async function uploadToSupabase(
 ): Promise<string> {
   const filePath = `${folder}/${filename}`;
 
-  const { error } = await supabaseAdmin.storage
+  const { error } = await getSupabaseAdmin().storage
     .from(SUPABASE_BUCKET)
     .upload(filePath, fileBuffer, {
       contentType,
@@ -26,7 +29,7 @@ export async function uploadToSupabase(
     throw new Error(`Supabase upload error: ${error.message}`);
   }
 
-  const { data } = supabase.storage
+  const { data } = getSupabase().storage
     .from(SUPABASE_BUCKET)
     .getPublicUrl(filePath);
 
@@ -44,7 +47,7 @@ export async function deleteFromSupabase(fileUrlOrPath: string): Promise<void> {
     }
 
     if (filePath) {
-      await supabaseAdmin.storage.from(SUPABASE_BUCKET).remove([filePath]);
+      await getSupabaseAdmin().storage.from(SUPABASE_BUCKET).remove([filePath]);
     }
   } catch (err) {
     console.error('Error deleting file from Supabase:', err);

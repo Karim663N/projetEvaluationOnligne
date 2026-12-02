@@ -1,11 +1,11 @@
 import { randomUUID } from 'crypto';
-import { readFile, writeFile, unlink, mkdir } from 'fs/promises';
+import { readFile, writeFile, mkdir } from 'fs/promises';
 import path from 'path';
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { extractPdfText } from '@/lib/pdf';
-import { uploadToSupabase, deleteFromSupabase } from '@/lib/supabase-uploads';
+import { uploadToSupabase, deleteFromSupabase, isSupabaseConfigured } from '@/lib/supabase-uploads';
 
 export const runtime = 'nodejs';
 
@@ -77,14 +77,17 @@ export async function POST(request: Request) {
 
   const previous = await prisma.user.findUnique({ where: { id: user.id }, select: { cvUrl: true } });
 
-  // Upload to Supabase Storage and force public URL storage
+  // Le PDF est toujours conserve en base (cvFile). Si Supabase Storage est configure, il y est aussi
+  // envoye et cvUrl pointe vers son URL publique ; sinon cvUrl garde le marqueur « stocke en base ».
   let cvUrl = CV_STORED_FLAG;
-  try {
-    const filename = `${user.id}-${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
-    cvUrl = await uploadToSupabase('cvs', filename, bytes, 'application/pdf');
-  } catch (err) {
-    console.error('Supabase CV upload failed:', err);
-    return NextResponse.json({ success: false, error: 'Échec du téléversement vers Supabase Storage. Vérifiez vos clés et vos buckets.' }, { status: 500 });
+  if (isSupabaseConfigured()) {
+    try {
+      const filename = `${user.id}-${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
+      cvUrl = await uploadToSupabase('cvs', filename, bytes, 'application/pdf');
+    } catch (err) {
+      console.error('Supabase CV upload failed:', err);
+      return NextResponse.json({ success: false, error: 'Échec du téléversement vers Supabase Storage. Vérifiez vos clés et vos buckets.' }, { status: 500 });
+    }
   }
 
   await prisma.user.update({
@@ -101,7 +104,7 @@ export async function POST(request: Request) {
     // not critical
   }
 
-  if (previous?.cvUrl && previous.cvUrl.startsWith('http') && previous.cvUrl !== cvUrl) {
+  if (previous?.cvUrl && previous.cvUrl.startsWith('http') && previous.cvUrl !== cvUrl && isSupabaseConfigured()) {
     await deleteFromSupabase(previous.cvUrl);
   }
 

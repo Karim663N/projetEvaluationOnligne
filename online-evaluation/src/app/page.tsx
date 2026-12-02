@@ -109,7 +109,7 @@ export default function Home() {
         <div className="mx-auto max-w-2xl text-center">
           <p className="eg-eyebrow">{t('Fonctionnalités')}</p>
           <h2 className="mt-3 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">{t('Tout ce qu’il faut pour évaluer en confiance')}</h2>
-          <p className="mt-4 text-slate-500">{t('Pensé pour les étudiants, les enseignants et l’administration de l’établissement.')}</p>
+          <p className="mt-4 text-slate-500">{t('Pensé pour les étudiants et les enseignants.')}</p>
         </div>
         <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map((f) => (

@@ -92,26 +92,6 @@ function RiskGauge({ value, alert }: { value: number | null; alert: boolean }) {
   );
 }
 
-function Reasons({ title, explanation }: { title: string; explanation?: Explanation }) {
-  const t = useT();
-  if (!explanation?.contributions?.length) return null;
-  const max = Math.max(...explanation.contributions.map((c) => Math.abs(c.contribution)), 1e-9);
-  return (
-    <div className="space-y-1.5">
-      <p className="text-sm font-bold text-slate-800">{t(title)}</p>
-      {explanation.contributions.map((c) => (
-        <div key={c.variable} className="grid grid-cols-[1fr_90px] items-center gap-3 text-sm">
-          <span className={c.contribution > 0 ? 'text-rose-700' : 'text-emerald-700'}><DynamicText text={c.texte} /></span>
-          <span className="relative h-2 rounded bg-slate-100" title={String(c.contribution)}>
-            <span className={`absolute top-0 h-2 rounded ${c.contribution > 0 ? 'left-1/2 bg-rose-500' : 'right-1/2 bg-emerald-500'}`} style={{ width: `${(50 * Math.abs(c.contribution)) / max}%` }} />
-          </span>
-        </div>
-      ))}
-      <p className="text-xs text-slate-400">{t('SHAP ({unite}) · rouge = augmente le risque, vert = le diminue.').replace('{unite}', explanation.unite_contribution)}</p>
-    </div>
-  );
-}
-
 // courbe de risque webcam + une ligne par etat observe, alignees sur le meme axe du temps
 function Timeline({ values, states, labels, durationS }: { values: number[]; states?: string[][]; labels: Record<string, WebcamState>; durationS: number }) {
   const t = useT();
@@ -240,7 +220,6 @@ export default function SurveillancePage() {
           const camStates = Object.entries(cam?.etats ?? {}).filter(([, s]) => s.images > 0).sort((a, b) => b[1].images - a[1].images);
           const fast = nav?.etats?.reponses_eclair;
           const events = EVENT_RULES.filter((e) => (r.browserEvents[e.key] || 0) > 0);
-          const warnings = Array.from(new Set([...(nav?.prediction?.hors_domaine || []), ...(cam?.hors_domaine || [])]));
           const durationS = Number(ind.exam_finish_time_in_sec ?? 0);
           const isOpen = openId === r.id;
           // resume compact visible meme replie : icones des etats observes
@@ -329,14 +308,6 @@ export default function SurveillancePage() {
                       </section>
                     )}
 
-                    <details open={r.alert} className="group rounded-2xl bg-slate-50 p-4">
-                      <summary className="cursor-pointer text-sm font-bold text-slate-800">{t('Pourquoi ce score ? (explications SHAP)')}</summary>
-                      <div className="mt-4 grid gap-6 md:grid-cols-2">
-                        <Reasons title={t('Session / navigateur')} explanation={nav?.explication} />
-                        <Reasons title={t('Webcam — relevé le plus suspect')} explanation={cam?.image_la_plus_suspecte?.explication} />
-                      </div>
-                    </details>
-                    {warnings.length > 0 && <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">⚠ {t('Hors du domaine d’entraînement (prédiction moins fiable) :')} {warnings.map((w, i) => <span key={w}>{i > 0 ? ' ; ' : ''}<DynamicText text={w} /></span>)}</p>}
                   </>
                 )}
 

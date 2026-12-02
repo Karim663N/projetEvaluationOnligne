@@ -7,6 +7,8 @@ import { useLang } from '@/lib/use-lang';
 import { useRoleGuard } from '@/lib/use-role-guard';
 import ExamRunner, { type RunnerExam, type SavedAnswer } from '@/components/exam/ExamRunner';
 import CvAnalysisSections from '@/components/CvAnalysisSections';
+import CvInsights from '@/components/CvInsights';
+import type { CvInsights as CvInsightsData } from '@/lib/cv-local';
 import AppShell from '@/components/shell/AppShell';
 import { Icon } from '@/components/ui/Icon';
 import { Avatar, EmptyState, IconBubble, PageHeader, ProgressRing, StatCard } from '@/components/ui/kit';
@@ -61,6 +63,8 @@ export default function StudentHome() {
   // CV
   const [cvUrl, setCvUrl] = useState<string | null>(null);
   const [cvAnalysis, setCvAnalysis] = useState<string | null>(null);
+  const [cvInsights, setCvInsights] = useState<CvInsightsData | null>(null);
+  const [cvSource, setCvSource] = useState<'ai' | 'local' | null>(null);
   const [analyzingCv, setAnalyzingCv] = useState(false);
   const [cvError, setCvError] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied'>('idle');
@@ -152,6 +156,7 @@ export default function StudentHome() {
           : 'CV importé avec succès.');
         setCvUrl(data.cvUrl);
         setCvAnalysis(null);
+        setCvInsights(null);
         setCvError(null);
       } else {
         setProfileUploadMessage(data.error || 'Import du CV impossible');
@@ -166,13 +171,20 @@ export default function StudentHome() {
     setAnalyzingCv(true);
     setCvError(null);
     setCvAnalysis(null);
+    setCvInsights(null);
     setCopyStatus('idle');
     let message = t.generalError;
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         const res = await fetch('/api/student/cv/enhance', { method: 'POST' });
         const data = await res.json();
-        if (res.ok) { setCvAnalysis(data.text); setAnalyzingCv(false); return; }
+        if (res.ok) {
+          setCvAnalysis(data.text);
+          setCvInsights(data.insights ?? null);
+          setCvSource(data.source === 'ai' ? 'ai' : 'local');
+          setAnalyzingCv(false);
+          return;
+        }
         message = data.error || t.generalError;
         if (res.status < 500) break; // erreurs client (pas de CV, PDF illisible…) : inutile de reessayer
       } catch (err: unknown) {
@@ -374,7 +386,8 @@ export default function StudentHome() {
               <div className="eg-card space-y-3 p-5 text-sm">
                 <p className="eg-h2">{tt('État de l’analyse')}</p>
                 <div className="flex justify-between"><span className="text-slate-500">{tt('Analyse du CV')}</span><span className={`font-semibold ${cvAnalysis ? 'text-emerald-600' : 'text-slate-400'}`}>{cvAnalysis ? tt('Terminée') : tt('En attente')}</span></div>
-                <div className="flex justify-between"><span className="text-slate-500">{tt('Modèle IA')}</span><span className="font-mono text-xs font-semibold text-brand-600">groq → gemini</span></div>
+                {cvInsights && <div className="flex justify-between"><span className="text-slate-500">{tt('Score du CV')}</span><span className="font-semibold tabular-nums text-slate-900">{cvInsights.score} / 100 · {cvInsights.grade}</span></div>}
+                <div className="flex justify-between"><span className="text-slate-500">{tt('Moteur')}</span><span className="font-mono text-xs font-semibold text-brand-600">{cvSource === 'ai' ? 'IA (groq → gemini) + ExamGuard' : cvSource === 'local' ? 'ExamGuard (hors ligne)' : 'groq → gemini / ExamGuard'}</span></div>
               </div>
               {cvError && (
                 <div className="eg-alert eg-alert-error">
@@ -385,13 +398,19 @@ export default function StudentHome() {
               )}
             </div>
           </div>
-          {cvAnalysis && (
+          {cvInsights && <div className="mt-5"><CvInsights insights={cvInsights} source={cvSource} /></div>}
+          {cvAnalysis && (cvSource === 'ai' || !cvInsights) && (
             <div className="eg-card mt-5 p-6">
               <div className="mb-4 flex items-center justify-between">
-                <h3 className="flex items-center gap-2 text-lg font-semibold text-slate-900"><Icon name="sparkles" className="h-5 w-5 text-brand-600" />{tt('Recommandations IA')}</h3>
+                <h3 className="flex items-center gap-2 text-lg font-semibold text-slate-900"><Icon name="sparkles" className="h-5 w-5 text-brand-600" />{tt('Avis du conseiller IA')}</h3>
                 <button onClick={() => copyToClipboard(cvAnalysis)} className="eg-btn eg-btn-secondary eg-btn-sm"><Icon name="copy" className="h-3.5 w-3.5" />{copyStatus === 'copied' ? t.copied : tt('Copier')}</button>
               </div>
               <CvAnalysisSections text={cvAnalysis} />
+            </div>
+          )}
+          {cvAnalysis && cvSource === 'local' && cvInsights && (
+            <div className="mt-4 flex justify-end">
+              <button onClick={() => copyToClipboard(cvAnalysis)} className="eg-btn eg-btn-secondary eg-btn-sm"><Icon name="copy" className="h-3.5 w-3.5" />{copyStatus === 'copied' ? t.copied : tt('Copier le rapport')}</button>
             </div>
           )}
         </section>

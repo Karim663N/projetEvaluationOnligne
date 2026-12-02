@@ -1,38 +1,46 @@
-import { createRequire } from 'module';
-const require = createRequire(import.meta.url);
+// Extraction du texte d'un PDF (CV) avec pdf-parse (pdfjs-dist).
+// pdfjs attend des API du navigateur (DOMMatrix, ImageData, Path2D) des le chargement du module. En local, il les
+// emprunte a @napi-rs/canvas ; sur Vercel ce paquet n'est pas embarque et le chargement echoue
+// (« DOMMatrix is not defined »). On installe donc des substituts minimaux, suffisants pour l'extraction de texte
+// (aucun rendu graphique), puis on charge pdf-parse dynamiquement, apres ces substituts.
+
+function installCanvasGlobals() {
+  const g = globalThis as Record<string, unknown>;
+  if (typeof g.DOMMatrix === 'undefined') {
+    g.DOMMatrix = class DOMMatrix {
+      a = 1; b = 0; c = 0; d = 1; e = 0; f = 0;
+      constructor(init?: number[]) {
+        if (Array.isArray(init) && init.length >= 6) [this.a, this.b, this.c, this.d, this.e, this.f] = init;
+      }
+      multiplySelf() { return this; }
+      preMultiplySelf() { return this; }
+      translate() { return this; }
+      scale() { return this; }
+      invertSelf() { return this; }
+    };
+  }
+  if (typeof g.ImageData === 'undefined') {
+    g.ImageData = class ImageData {
+      constructor(public data: unknown, public width = 0, public height = 0) {}
+    };
+  }
+  if (typeof g.Path2D === 'undefined') {
+    g.Path2D = class Path2D {
+      addPath() {}
+      moveTo() {}
+      lineTo() {}
+      closePath() {}
+      rect() {}
+      bezierCurveTo() {}
+      quadraticCurveTo() {}
+    };
+  }
+}
 
 export async function extractPdfText(buffer: Buffer): Promise<string> {
-  try {
-    // Polyfill DOMMatrix for Node.js environments lacking it
-    if (typeof globalThis.DOMMatrix === 'undefined') {
-      // @ts-expect-error polyfill
-      globalThis.DOMMatrix = class DOMMatrix {
-        a = 1; b = 0; c = 0; d = 1; e = 0; f = 0;
-        constructor() {}
-      };
-    }
-
-    const pdfParse = require('pdf-parse');
-    
-    // Support both legacy pdf-parse and newer pdf-parse classes/functions
-    if (typeof pdfParse === 'function') {
-      const data = await pdfParse(buffer);
-      return (data?.text || '').trim();
-    } else if (pdfParse && typeof pdfParse.PDFParse === 'function') {
-      const parser = new pdfParse.PDFParse({ data: buffer });
-      const result = await parser.getText();
-      return (result?.text ?? '').trim();
-    } else {
-      const parser = new pdfParse({ data: buffer });
-      if (typeof parser.getText === 'function') {
-        const result = await parser.getText();
-        return (result?.text ?? '').trim();
-      }
-    }
-
-    return '';
-  } catch (err) {
-    console.error('pdf-parse extraction error:', err);
-    return '';
-  }
+  installCanvasGlobals();
+  const { PDFParse } = await import('pdf-parse');
+  const parser = new PDFParse({ data: buffer });
+  const result = await parser.getText();
+  return (result.text ?? '').trim();
 }
