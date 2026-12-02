@@ -4,16 +4,18 @@
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",
-    "build": "next build --turbopack",
+    "build": "prisma generate && next build --turbopack",
+    "postinstall": "prisma generate",
     "start": "next start",
     "lint": "eslint",
     "db:seed": "node --require tsx/cjs prisma/seed.ts",
-    "postinstall": "prisma generate",
     "db:push": "prisma db push"
   },
   "dependencies": {
     "@google/genai": "^2.32.0",
     "@prisma/client": "5.22.0",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0",
     "@types/nodemailer": "^8.0.2",
     "bcryptjs": "^3.0.3",
     "groq-sdk": "^1.6.0",

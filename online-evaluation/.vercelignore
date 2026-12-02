@@ -6,3 +6,5 @@ uploads
 public/uploads
 *.db
 *.db-journal
+/online-evaluation
+/ml

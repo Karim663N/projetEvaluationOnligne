@@ -38,7 +38,7 @@ export async function POST() {
       }
     }
 
-    if (!resumeText && studentUser.cvUrl && studentUser.cvUrl !== '/api/student/cv') {
+    if (!resumeText && studentUser.cvUrl && studentUser.cvUrl !== '/api/student/cv' && !studentUser.cvUrl.startsWith('http')) {
       try {
         const uploadDirBase = path.resolve(process.cwd(), 'uploads', 'cvs');
         const filePath = path.resolve(process.cwd(), studentUser.cvUrl);
@@ -64,7 +64,7 @@ export async function POST() {
 ## 🎯 Analyse du CV — résumé global du profil en 1-2 phrases maximum
 ## 1️⃣ Points Forts — liste à puces, chaque puce en 1 phrase maximum
 ## 2️⃣ Compétences — liste à puces, chaque puce en 1 phrase maximum
-## 3️⃣ Formations Recommandées — 3 à 5 formations maximum. Pour chacune, une puce au format : - [Titre exact de la formation](https://url-reelle-de-recherche-ou-cours) — justification en une phrase. Le lien DOIT être un vrai lien Markdown cliquable (ex: https://www.coursera.org/search?query=... ou https://www.udemy.com/courses/search/?q=...).
+## 3️⃣ Formations Recommandées — 3 à 5 formations maximum. Pour chacune, une puce au format exact suivant: - [Titre exact de la formation avec nom de la plateforme ex: Cours React - Coursera](https://www.coursera.org/search?query=react) — justification en une phrase. Les liens DOIVENT être des vrais liens Markdown cliquables vers de vraies plateformes de formation en ligne (comme https://www.coursera.org/... ou https://www.udemy.com/... ou https://openclassrooms.com/...).
 Sois extremely concis partout : 1-2 phrases par puce/paragraphe, pas de longs développements. Utilise des listes à puces sous chaque section et n'écris aucun texte en dehors de ces sections.
 
 CV de l'étudiant:
@@ -107,8 +107,8 @@ ${resumeText}`;
     }
 
     return NextResponse.json(
-      { success: false, error: errorObj.message || 'Erreur lors de l\'analyse par l\'IA' },
-      { status: 500 }
+        { success: false, error: errorObj.message || 'Erreur lors de l\'analyse par l\'IA' },
+        { status: 500 }
     );
   }
 }

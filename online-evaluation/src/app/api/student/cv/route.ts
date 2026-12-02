@@ -1,16 +1,16 @@
 import { randomUUID } from 'crypto';
-import { mkdir, readFile, unlink, writeFile } from 'fs/promises';
+import { readFile, writeFile, mkdir } from 'fs/promises';
 import path from 'path';
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { extractPdfText } from '@/lib/pdf';
+import { uploadToSupabase, deleteFromSupabase, isSupabaseConfigured } from '@/lib/supabase-uploads';
 
 export const runtime = 'nodejs';
 
 const uploadDir = path.join(process.cwd(), 'uploads', 'cvs');
 const maxSize = 10 * 1024 * 1024;
-// Marqueur : le PDF est stocke dans MongoDB (champ cvFile), pas sur le disque.
 const CV_STORED_FLAG = '/api/student/cv';
 
 export async function GET(request: Request) {
@@ -29,14 +29,17 @@ export async function GET(request: Request) {
 
   const record = await prisma.user.findUnique({ where: { id: ownerId }, select: { cvUrl: true, cvFile: true } });
   if (!record?.cvUrl && !record?.cvFile) return NextResponse.json({ cvUrl: null }, { status: 200 });
-  if (new URL(request.url).searchParams.get('meta') === '1') return NextResponse.json({ cvUrl: CV_STORED_FLAG }, { status: 200 });
+  if (new URL(request.url).searchParams.get('meta') === '1') return NextResponse.json({ cvUrl: record.cvUrl || CV_STORED_FLAG }, { status: 200 });
 
-  // Priorite : PDF stocke en base MongoDB (fonctionne en ligne).
+  // If cvUrl is a Supabase public URL, redirect or fetch
+  if (record.cvUrl && record.cvUrl.startsWith('http')) {
+    return NextResponse.redirect(record.cvUrl);
+  }
+
   if (record.cvFile) {
     return new NextResponse(new Uint8Array(record.cvFile), { headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': 'inline', 'Cache-Control': 'private, no-store' } });
   }
 
-  // Repli : ancien fichier sur disque (uploads/cvs/...).
   if (!record.cvUrl || record.cvUrl === CV_STORED_FLAG) return NextResponse.json({ error: 'CV not found' }, { status: 404 });
   const filePath = path.resolve(process.cwd(), record.cvUrl);
   if (!filePath.startsWith(path.resolve(uploadDir) + path.sep)) return NextResponse.json({ error: 'Invalid CV path' }, { status: 500 });
@@ -74,28 +77,36 @@ export async function POST(request: Request) {
 
   const previous = await prisma.user.findUnique({ where: { id: user.id }, select: { cvUrl: true } });
 
-  // Le PDF est conserve dans MongoDB (cvFile) : disponible meme si l'app est hebergee en ligne.
+  // Le PDF est toujours conserve en base (cvFile). Si Supabase Storage est configure, il y est aussi
+  // envoye et cvUrl pointe vers son URL publique ; sinon cvUrl garde le marqueur « stocke en base ».
+  let cvUrl = CV_STORED_FLAG;
+  if (isSupabaseConfigured()) {
+    try {
+      const filename = `${user.id}-${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
+      cvUrl = await uploadToSupabase('cvs', filename, bytes, 'application/pdf');
+    } catch (err) {
+      console.error('Supabase CV upload failed:', err);
+      return NextResponse.json({ success: false, error: 'Échec du téléversement vers Supabase Storage. Vérifiez vos clés et vos buckets.' }, { status: 500 });
+    }
+  }
+
   await prisma.user.update({
     where: { id: user.id },
-    data: { cvUrl: CV_STORED_FLAG, cvData, cvFile: bytes },
+    data: { cvUrl, cvData, cvFile: bytes },
   });
 
-  // Miroir disque best-effort (utile en developpement local, ignore si impossible).
+  // Local fallback mirror
   try {
     await mkdir(uploadDir, { recursive: true });
     const filename = `${user.id}-${randomUUID()}.pdf`;
     await writeFile(path.join(uploadDir, filename), bytes);
   } catch {
-    // pas critique : la source de verite est MongoDB
+    // not critical
   }
 
-  // Nettoie un ancien fichier disque s'il existait.
-  if (previous?.cvUrl && previous.cvUrl !== CV_STORED_FLAG) {
-    const oldPath = path.resolve(process.cwd(), previous.cvUrl);
-    if (oldPath.startsWith(path.resolve(uploadDir) + path.sep)) {
-      await unlink(oldPath).catch(() => undefined);
-    }
+  if (previous?.cvUrl && previous.cvUrl.startsWith('http') && previous.cvUrl !== cvUrl && isSupabaseConfigured()) {
+    await deleteFromSupabase(previous.cvUrl);
   }
 
-  return NextResponse.json({ success: true, cvUrl: CV_STORED_FLAG, warning });
+  return NextResponse.json({ success: true, cvUrl, warning });
 }
