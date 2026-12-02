@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/auth';
-import { writeFile, mkdir } from 'fs/promises';
-import path from 'path';
+import { uploadToSupabase, deleteFromSupabase } from '@/lib/supabase-uploads';
 
 export async function POST(request: Request) {
   try {
@@ -29,17 +28,21 @@ export async function POST(request: Request) {
     }
 
     const arrayBuffer = await file.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-
     const ext = file.type.split('/')[1] || 'png';
     const filename = `user-${user.id}-${Date.now()}.${ext}`;
-    const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'profile');
 
-    await mkdir(uploadDir, { recursive: true });
-    const filePath = path.join(uploadDir, filename);
-    await writeFile(filePath, buffer);
+    // Upload to Supabase Storage
+    const avatarUrl = await uploadToSupabase('profile', filename, arrayBuffer, file.type);
 
-    const avatarUrl = `/uploads/profile/${filename}`;
+    // Get old avatar to cleanup if stored on Supabase
+    const currentUserData = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: { avatarUrl: true },
+    });
+
+    if (currentUserData?.avatarUrl && currentUserData.avatarUrl.includes('supabase')) {
+      await deleteFromSupabase(currentUserData.avatarUrl);
+    }
 
     await prisma.user.update({
       where: { id: user.id },
